@@ -9,7 +9,7 @@ os.environ["OLIST_LLM_BACKEND"] = "scripted"
 from app import config  # noqa: E402
 from app.pipeline import run_question  # noqa: E402
 from tests import scripted_llm as sl  # noqa: E402
-from tests.scripted_llm import final, react  # noqa: E402
+from tests.scripted_llm import count_sql, final, react  # noqa: E402
 
 
 def router_proceed(ctx):
@@ -116,34 +116,43 @@ def test_retry_cap_three_then_graceful_message():
     assert r.failures >= config.MAX_RETRIES + 1
 
 
-def test_validator_reject_then_approve():
+def test_policy_check_forces_a_retry_then_answer():
+    """Missing delivered filter is caught by code (no LLM judgement) and fixed on the retry."""
     def analyst(ctx):
         sql = "SELECT COUNT(*) AS n FROM orders" if "FEEDBACK" not in ctx["all_text"] else \
               "SELECT COUNT(*) AS n FROM orders WHERE order_status='delivered'"
-        if not ctx["observations"]:
-            return react("run_sql", {"query": sql})
-        return final("ok")
-
-    def validator(ctx):
-        sql_part = ctx["all_text"].split("EXECUTED SQL:")[1].split("RESULT FACTS")[0]
-        if "WHERE order_status" in sql_part:
-            return final(json.dumps({"verdict": "approve", "feedback": ""}))
-        return final(json.dumps({"verdict": "reject", "feedback": "Only delivered orders should be counted."}))
-    sl.reset({"Router": router_proceed, "Senior Data Analyst": analyst, "Result Validator": validator,
+        return react("run_sql", {"query": sql}) if not ctx["observations"] else final("ok")
+    sl.reset({"Router": router_proceed, "Senior Data Analyst": analyst, "Result Validator": validator_ok,
               "Presenter": presenter_text("There are 489 delivered orders.", chart=False)})
     r = run_question("How many orders were delivered?")
     assert r.status == "answered", r.answer
-    assert r.validator_rejections == 1 and r.df["n"][0] == 489
+    assert r.failures == 1 and r.df["n"][0] == 489
+    assert any(t.startswith("policy check failed") for t in r.trace)
+
+
+def test_verified_validator_rejection_retries_then_approves():
+    def analyst(ctx):
+        sql = ("SELECT COUNT(*) AS n FROM order_items oi JOIN order_payments p ON p.order_id = oi.order_id"
+               if "FEEDBACK" not in ctx["all_text"] else "SELECT COUNT(*) AS n FROM order_items")
+        return react("run_sql", {"query": sql}) if not ctx["observations"] else final("ok")
+
+    def validator(ctx):
+        sql_part = ctx["all_text"].split("EXECUTED SQL:")[1].split("RESULT FACTS")[0]
+        if "order_payments" in sql_part:
+            return final(json.dumps({"verdict": "reject", "rule": "FANOUT", "evidence": "", "feedback": "Do not join payments."}))
+        return final(json.dumps({"verdict": "approve", "rule": "", "evidence": "", "feedback": ""}))
+    sl.reset({"Router": router_proceed, "Senior Data Analyst": analyst, "Result Validator": validator,
+              "Presenter": presenter_text("There are 947 items.", chart=False)})
+    r = run_question("How many items are there?")
+    assert r.status == "answered" and r.validator_rejections == 1
 
 
 def test_validator_rejects_forever_never_shows_data():
-    sl.reset({"Router": router_proceed, "Senior Data Analyst": analyst_simple("SELECT COUNT(*) AS n FROM orders"),
-              "Result Validator": lambda c: final(json.dumps({"verdict": "reject", "feedback": "wrong"}))})
-
-    def analyst(ctx):
-        return react("run_sql", {"query": "SELECT COUNT(*) AS n FROM orders"}) if not ctx["observations"] else final("x")
-    sl.SCRIPT["Senior Data Analyst"] = analyst
-    r = run_question("count orders")
+    """A verifiable rejection (real fan-out join) that never gets fixed ends gracefully, with no data shown."""
+    sl.reset({"Router": router_proceed,
+              "Senior Data Analyst": lambda c: react("run_sql", {"query": "SELECT COUNT(*) AS n FROM order_items oi JOIN order_payments p ON p.order_id = oi.order_id"}) if not c["observations"] else final("x"),
+              "Result Validator": lambda c: final(json.dumps({"verdict": "reject", "rule": "FANOUT", "evidence": "", "feedback": "fan-out"}))})
+    r = run_question("How many items are there?")
     assert r.status == "failed" and r.df is None and r.validator_rejections >= 1
 
 
@@ -166,13 +175,13 @@ def _repairing_analyst(c):
     """Realistic model: on an error, inspect the schema, then re-issue the query."""
     obs = c["observations"]
     if not obs:
-        return react("run_sql", {"query": "SELECT COUNT(*) AS n FROM orders"})
+        return react("run_sql", {"query": count_sql(c)})
     last = obs[-1]
     if "OK. rows" in last and "Table orders" not in last:
         return final("ok")
     if "SQL ERROR" in last or "TIMEOUT" in last:
         return react("describe_table", {"table_name": "orders"})
-    return react("run_sql", {"query": "SELECT COUNT(*) AS n FROM orders"})
+    return react("run_sql", {"query": count_sql(c)})
 
 
 def test_injected_failures_are_self_corrected():

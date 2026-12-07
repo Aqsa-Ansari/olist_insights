@@ -117,5 +117,7 @@ KEY DEFINITIONS (follow exactly):
 - Apply the delivered-orders filter for revenue/sales, delivery time and late delivery. Do NOT filter by order_status for items sold,
   average price, freight or review counts unless the user asks.
 - No period named = all dates (no date filter). Rankings and top-N: highest first (use RANK() OVER for rank columns).
+- Averages by group (state, category, seller...) are computed directly over the underlying rows. Never average values that were
+  already averaged (no "average of averages") unless the user asks for it.
 - Use short table aliases (o, oi, r, p, c, s, t). Never use an SQL keyword such as or, and, by, to, in, is, on, as as an alias.
 """

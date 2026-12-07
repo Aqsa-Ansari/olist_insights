@@ -68,3 +68,12 @@ class ScriptedLLM(BaseLLM):
 
 def get_scripted_llm():
     return ScriptedLLM(model="scripted-model")
+
+
+def count_sql(ctx) -> str:
+    """A count query that obeys the delivered-filter policy for the question the Analyst was given."""
+    from app.review import needs_delivered_filter
+    text = ctx["all_text"]
+    q = text.split("QUESTION:")[1].split("\n")[0] if "QUESTION:" in text else ""
+    base = "SELECT COUNT(*) AS n FROM orders"
+    return base + (" WHERE order_status = 'delivered'" if needs_delivered_filter(q, base) else "")

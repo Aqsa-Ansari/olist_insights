@@ -81,7 +81,7 @@ def test_requested_pivot_is_applied():
         if len(obs) == 1:
             return react("analyze_results", {"operation": "pivot", "index": "st", "columns": "s", "values": "n"})
         return final("done")
-    sl.reset({"Router": router("pivot"), "Senior Data Analyst": analyst, "Result Validator": validator_ok,
+    sl.reset({"Router": router("Pivot order counts by state and status"), "Senior Data Analyst": analyst, "Result Validator": validator_ok,
               "Presenter": lambda c: final("Pivoted. Assumptions: all dates.")})
     r = run_question("Pivot order counts by state and status")
     assert r.status == "answered" and "delivered" in list(r.df.columns)

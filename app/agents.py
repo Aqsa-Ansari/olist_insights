@@ -141,20 +141,20 @@ def validator_crew() -> Crew:
             "{analysis}\n"
             "SCHEMA OVERVIEW:\n{schema}\n\n"
             "{rules}\n"
-            "If an ANALYSIS RESULT is shown, correlations, percentiles, moving averages, growth rates and pivots were computed there by a tool from "
-            "the SQL rows; NEVER reject because the SQL itself does not compute them.\n"
-            "Check: (1) does the result answer exactly what was asked (right metric, grouping, period, top-N)? "
-            "(2) are filters and joins correct, using the official definitions (revenue = delivered orders, item price only; "
-            "delivery time uses delivered orders; categories in English)? (3) is there join fan-out inflating counts or sums? "
-            "(4) is an empty or very small result plausible? (an empty result is fine when the filter is legitimate, for example a year outside the data range 2016-09 to 2018-10) (5) are the values plausible (no negative prices, percentages above 100)?\n"
-            "APPROVE when the SQL follows the key definitions above and plausibly answers the question. Reject ONLY for a concrete error that "
-            "would change the answer in a way the user would notice: a different metric than defined, a wrong filter, wrong grouping, "
-            "a join that really multiplies the figure being reported, or a wrong sort or top-N. Do NOT reject for theoretical concerns, "
-            "style, missing extras, choices the key definitions allow (for example averaging over review rows), or because a result was "
-            "truncated at 1,000 rows when the question asks for every item. When you reject, say exactly what to change. "
-            "Your final answer must be a single JSON object with the keys verdict "
-            "(approve or reject) and feedback (for reject: precise instructions for fixing the query; for approve: an empty string). Output the JSON only."),
-        expected_output="A JSON object with keys verdict and feedback.",
+            "Code has ALREADY verified, so do not re-check: that required analysis steps ran, that the delivered-orders filter is present "
+            "exactly when it is needed, and that revenue does not come from order_payments.\n"
+            "Your job is only to catch a concrete mistake the code cannot see. APPROVE unless you find one. Reject ONLY under one of these rules:\n"
+            "- FANOUT: order_items is joined to order_payments or order_reviews and the result is summed or counted across them.\n"
+            "- WRONG_SORT_OR_LIMIT: the question asks for a top N or a ranking and the SQL lacks the matching ORDER BY or LIMIT.\n"
+            "- EMPTY_OR_IMPLAUSIBLE: the result is empty or all NULL, or the values are impossible (negative prices, percentages above 100).\n"
+            "- OTHER: any other concrete mistake that changes the answer; you MUST quote the exact SQL fragment as evidence.\n"
+            "If an ANALYSIS RESULT is shown, correlations, percentiles, moving averages, growth rates and pivots were computed there by a tool "
+            "from the SQL rows; NEVER reject because the SQL itself does not compute them. A result truncated at 1,000 rows is acceptable. "
+            "Never reject for style, theoretical concerns, or choices the key definitions allow.\n"
+            "Your final answer must be a single JSON object with the keys verdict (approve or reject), rule (one of FANOUT, WRONG_SORT_OR_LIMIT, "
+            "EMPTY_OR_IMPLAUSIBLE, OTHER, or an empty string when approving), evidence (for OTHER: the exact SQL fragment; otherwise an empty string) "
+            "and feedback (what to change when rejecting; an empty string when approving). Output the JSON only."),
+        expected_output="A JSON object with keys verdict, rule, evidence, feedback.",
         agent=a)
     return _crew(a, t)
 

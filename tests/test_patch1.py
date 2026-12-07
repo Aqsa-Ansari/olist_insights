@@ -10,7 +10,7 @@ os.environ["OLIST_LLM_BACKEND"] = "scripted"
 from app.charts import auto_chart, build_figure, chartable  # noqa: E402
 from app.pipeline import chart_preference, has_metric, run_question  # noqa: E402
 from tests import scripted_llm as sl  # noqa: E402
-from tests.scripted_llm import final, react  # noqa: E402
+from tests.scripted_llm import count_sql, final, react  # noqa: E402
 from tests.test_pipeline import validator_ok  # noqa: E402
 
 # the questions that really failed in manual testing, plus the benchmark's truly ambiguous ones
@@ -48,7 +48,7 @@ def always_clarify(ctx):
 def analyst_count(ctx):
     obs = ctx["observations"]
     if not obs:
-        return react("run_sql", {"query": "SELECT COUNT(*) AS n FROM orders"})
+        return react("run_sql", {"query": count_sql(ctx)})
     if len(obs) == 1:                       # questions that need an analysis step (percentile / growth) get one
         text = ctx["all_text"].split("QUESTION:")[1].split("\n")[0].lower()
         if "percentile" in text:

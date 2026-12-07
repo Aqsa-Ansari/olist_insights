@@ -10,9 +10,9 @@ from typing import Any, Callable
 import pandas as pd
 from crewai.flow.flow import Flow, listen, router, start
 
-from app import agents, config, schema_info, state
+from app import agents, config, review, schema_info, state
 from app.charts import auto_chart, chartable
-from app.guardrails import check_user_input
+from app.guardrails import GuardrailViolation, check_user_input, validate_sql
 from app.llm import estimate_cost
 
 
@@ -337,6 +337,7 @@ class AnalyticsFlow(Flow):
         required_txt = (f"REQUIRED STEP: after run_sql you MUST call analyze_results with operation={required}; SQL alone is not enough "
                         "for this question.\n\n") if required else ""
         feedback_text = ""
+        other_used = False
         approved = False
         last_problem = ""
         for attempt in range(config.MAX_RETRIES + 1):
@@ -376,6 +377,20 @@ class AnalyticsFlow(Flow):
                                  "then call analyze_results; do not try to compute it in SQL.")
                 continue
 
+            try:
+                tables = validate_sql(S.last_sql).tables
+            except GuardrailViolation:
+                tables = []
+            issue = review.policy_check(question, S.last_sql, tables)
+            if issue:
+                S.failures += 1
+                S.log(f"policy check failed: {issue}")
+                last_problem = f"policy: {issue}"
+                if S.failures > config.MAX_RETRIES:
+                    break
+                feedback_text = issue
+                continue
+
             S.step("Checking")
             try:
                 raw = self._kickoff(agents.validator_crew(), {
@@ -392,6 +407,16 @@ class AnalyticsFlow(Flow):
             S.log(f"validator: {verdict or 'unparsed'} {str(obj.get('feedback', ''))[:200]}")
             R.validator_verdict = verdict or "unparsed"
             if verdict == "reject":
+                accepted, why, used_other = review.verify_rejection(
+                    obj, question, S.last_sql, tables, result_empty=len(S.last_df) == 0,
+                    result_all_null=bool(len(S.last_df)) and bool(S.last_df.isna().all().all()),
+                    analysis_done=bool(S.analysis_ops), other_used=other_used)
+                S.log(f"validator objection {'ACCEPTED' if accepted else 'ignored'}: {why}")
+                if not accepted:
+                    R.validator_verdict = "approve (objection not verifiable)"
+                    approved = True
+                    break
+                other_used = other_used or used_other
                 R.validator_rejections += 1
                 S.failures += 1
                 feedback_text = str(obj.get("feedback", "") or "The reviewer rejected the result.")[:600]

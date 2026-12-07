@@ -9,7 +9,7 @@ os.environ["OLIST_LLM_BACKEND"] = "scripted"
 from app import schema_info  # noqa: E402
 from app.pipeline import is_coverage_refusal, run_question  # noqa: E402
 from tests import scripted_llm as sl  # noqa: E402
-from tests.scripted_llm import final, react  # noqa: E402
+from tests.scripted_llm import count_sql, final, react  # noqa: E402
 from tests.test_pipeline import validator_ok  # noqa: E402
 
 
@@ -47,7 +47,7 @@ def test_key_rules_reach_analyst_and_validator():
 
     def analyst(c):
         seen["analyst"] = c["all_text"]
-        return react("run_sql", {"query": "SELECT COUNT(*) AS n FROM orders"}) if not c["observations"] else final("ok")
+        return react("run_sql", {"query": count_sql(c)}) if not c["observations"] else final("ok")
 
     def validator(c):
         seen["validator"] = c["all_text"]
@@ -57,5 +57,5 @@ def test_key_rules_reach_analyst_and_validator():
     run_question("What is the total revenue?")
     for who in ("analyst", "validator"):
         assert "NEVER compute revenue or sales from order_payments" in seen[who], who
-    assert "APPROVE when the SQL follows the key definitions" in seen["validator"]
+    assert "Code has ALREADY verified" in seen["validator"] and "APPROVE unless you find one" in seen["validator"]
     assert "Revenue / sales = SUM(order_items.price)" in schema_info.KEY_RULES
