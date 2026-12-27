@@ -6,5 +6,8 @@ __pycache__/
 data/*.csv
 data/*.db
 .pytest_cache/
-evaluation/results/
+#evaluation/results/
 data/trace.log
+.streamlit/secrets.toml
+data/*.part
+data/*.log

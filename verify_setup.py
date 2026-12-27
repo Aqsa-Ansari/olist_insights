@@ -29,7 +29,7 @@ def main() -> None:
             check(f"package {mod}", True, getattr(m, "__version__", ""))
         except Exception as e:  # noqa: BLE001
             check(f"package {mod}", False, str(e)[:80])
-    check("OPENAI_API_KEY found in .env / environment", bool(os.getenv("OPENAI_API_KEY")))
+    check(f"{config.api_key_name()} found in .env / environment", bool(os.getenv(config.api_key_name())))
     print(f"      model = {config.MODEL}")
 
     if not config.DB_PATH.exists():

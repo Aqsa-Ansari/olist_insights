@@ -30,6 +30,7 @@ LLM_TIMEOUT_S = 60.0
 # USD per 1M tokens (input, output). Edit if OpenAI changes prices.
 PRICES = {
     "gpt-4o-mini": (0.15, 0.60),
+    "gemini-3.5-flash-lite": (0.30, 2.50),   # paid-tier list price; the free tier is not billed
     "gpt-4o": (2.50, 10.00),
     "gpt-4.1-mini": (0.40, 1.60),
     "gpt-4.1": (2.00, 8.00),
@@ -98,3 +99,8 @@ EXCLUDED_COLUMNS = {                                                    # never 
 }
 CUSTOMER_ID_COLUMNS = {"customer_id", "customer_unique_id"}
 LOCATION_COLUMNS = {"customer_city", "customer_state", "geolocation_city", "geolocation_state"}
+
+
+def api_key_name(model: str | None = None) -> str:
+    """The environment variable that must hold the key for the chosen model."""
+    return "GEMINI_API_KEY" if (model or MODEL).startswith("gemini/") else "OPENAI_API_KEY"

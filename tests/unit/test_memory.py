@@ -1,6 +1,6 @@
 import pandas as pd
 
-from app import memory
+from app import config, memory
 from app.charts import build_figure
 from app.pipeline import Result, has_state, run_question
 from tests.helpers import scripted_llm as sl
@@ -26,3 +26,14 @@ def test_deleting_a_chat_also_deletes_its_flow_state():
     assert has_state(cid)
     memory.delete_chat(cid)
     assert memory.list_chats() == [] and not has_state(cid)
+
+
+def test_hosted_visitors_only_see_their_own_chats():
+    memory.new_chat("mine", owner="a")
+    memory.new_chat("theirs", owner="b")
+    assert [c["title"] for c in memory.list_chats(owner="a")] == ["mine"]
+
+
+def test_the_required_key_follows_the_model():
+    assert config.api_key_name("gemini/gemini-3.5-flash-lite") == "GEMINI_API_KEY"
+    assert config.api_key_name("gpt-4o-mini") == "OPENAI_API_KEY"

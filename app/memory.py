@@ -12,7 +12,7 @@ import pandas as pd
 from app import config
 
 _SCHEMA = """
-CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, title TEXT, created REAL, updated REAL);
+CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, title TEXT, created REAL, updated REAL, owner TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT, role TEXT, content TEXT,
     payload TEXT, created REAL,
@@ -27,6 +27,8 @@ def _open() -> sqlite3.Connection:
     c = sqlite3.connect(config.HISTORY_DB_PATH)
     c.execute("PRAGMA foreign_keys = ON")
     c.executescript(_SCHEMA)
+    if "owner" not in [row[1] for row in c.execute("PRAGMA table_info(chats)")]:   # older history files
+        c.execute("ALTER TABLE chats ADD COLUMN owner TEXT DEFAULT ''")
     return c
 
 
@@ -36,17 +38,18 @@ def _conn():
         yield c
 
 
-def new_chat(title: str = "New chat") -> str:
+def new_chat(title: str = "New chat", owner: str = "") -> str:
     cid = uuid.uuid4().hex[:12]
     now = time.time()
     with _conn() as c:
-        c.execute("INSERT INTO chats VALUES (?,?,?,?)", (cid, title, now, now))
+        c.execute("INSERT INTO chats (id, title, created, updated, owner) VALUES (?,?,?,?,?)", (cid, title, now, now, owner))
     return cid
 
 
-def list_chats(limit: int = 50) -> list[dict]:
+def list_chats(limit: int = 50, owner: str = "") -> list[dict]:
     with _conn() as c:
-        rows = c.execute("SELECT id, title, updated FROM chats ORDER BY updated DESC LIMIT ?", (limit,)).fetchall()
+        rows = c.execute("SELECT id, title, updated FROM chats WHERE owner=? ORDER BY updated DESC LIMIT ?",
+                         (owner, limit)).fetchall()
     return [{"id": r[0], "title": r[1], "updated": r[2]} for r in rows]
 
 

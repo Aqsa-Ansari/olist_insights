@@ -1,4 +1,4 @@
-crewai==1.15.40
+crewai[google-genai]==1.15.40
 crewai-tools==1.15.40
 streamlit>=1.50
 sqlglot==30.41.0

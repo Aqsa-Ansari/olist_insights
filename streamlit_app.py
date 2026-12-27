@@ -1,13 +1,23 @@
 """Olist Insights Assistant - Streamlit chat UI.   Run:  streamlit run streamlit_app.py"""
 from __future__ import annotations
 
+import gzip
+import hmac
 import html
 import os
+import shutil
 import threading
 import time
+import uuid
 
 import plotly.io as pio
 import streamlit as st
+
+# On a hosted deployment the settings come from the host's "secrets"; app.config reads environment variables.
+try:
+    os.environ.update({k: str(v) for k, v in st.secrets.items() if isinstance(v, (str, int, float))})
+except Exception:  # noqa: BLE001  (no secrets file when running locally)
+    pass
 
 from app import config, memory
 from app.pipeline import has_state, run_question
@@ -33,11 +43,44 @@ def safe(text: str) -> str:
     return html.escape(text, quote=False).replace("$", "&#36;").replace("\n", "<br>")
 
 
+@st.cache_resource(show_spinner="Preparing the database...")
+def unpack_database() -> None:
+    """The repository ships data/olist.db.gz because the database is too large for GitHub as it is."""
+    packed = config.DB_PATH.with_name(config.DB_PATH.name + ".gz")
+    if packed.exists() and not config.DB_PATH.exists():
+        partial = config.DB_PATH.with_name(config.DB_PATH.name + ".part")
+        with gzip.open(packed, "rb") as src, partial.open("wb") as dst:
+            shutil.copyfileobj(src, dst)
+        partial.replace(config.DB_PATH)
+
+
+def require_password() -> None:
+    """Optional: set APP_PASSWORD so that strangers cannot use up the model quota."""
+    expected = os.getenv("APP_PASSWORD", "")
+    if not expected or st.session_state.get("unlocked"):
+        return
+    given = st.text_input("Access code", type="password")
+    if given and hmac.compare_digest(given.encode(), expected.encode()):
+        st.session_state.unlocked = True
+        st.rerun()
+    if given:
+        st.error("That code is not correct.")
+    st.stop()
+
+
+def owner() -> str:
+    """Hosted apps (OLIST_PUBLIC=1) show each browser session only its own chats."""
+    if os.getenv("OLIST_PUBLIC", "0") != "1":
+        return ""
+    return st.session_state.setdefault("owner", uuid.uuid4().hex)
+
+
 def setup_problem() -> tuple[str, str] | None:
     if not config.DB_PATH.exists():
         return ("db", f"The Olist database was not found at <code>{config.DB_PATH}</code>.")
-    if not os.getenv("OPENAI_API_KEY"):
-        return ("key", "No <code>OPENAI_API_KEY</code> was found. Add it to the <code>.env</code> file.")
+    name = config.api_key_name()
+    if not os.getenv(name):
+        return ("key", f"No <code>{name}</code> was found. Add it to the <code>.env</code> file or the app secrets.")
     return None
 
 
@@ -103,7 +146,7 @@ def process(question: str) -> None:
         {"role": m["role"], "content": m["content"], "sql": m.get("sql", ""), "status": m.get("status", "")}
         for m in st.session_state.messages]
     if is_new:
-        st.session_state.chat_id = memory.new_chat(question[:48] + ("..." if len(question) > 48 else ""))
+        st.session_state.chat_id = memory.new_chat(question[:48] + ("..." if len(question) > 48 else ""), owner=owner())
     cid = st.session_state.chat_id
     memory.add_message(cid, "user", question)
     st.session_state.messages.append({"role": "user", "content": question})
@@ -141,6 +184,8 @@ def process(question: str) -> None:
 
 
 # ----------------------------------------------------------------------------- page
+require_password()
+unpack_database()
 ensure_chat()
 
 with st.sidebar:
@@ -149,7 +194,7 @@ with st.sidebar:
     if st.button("New chat", type="primary", width="stretch"):
         new_chat()
         st.rerun()
-    chats = memory.list_chats()
+    chats = memory.list_chats(owner=owner())
     if chats:
         st.markdown('<div class="side-title">Saved chats</div>', unsafe_allow_html=True)
     for c in chats:
@@ -170,7 +215,7 @@ if problem:
     kind, text = problem
     steps_txt = ("Put the nine Olist CSV files (or the Kaggle zip) in the <code>data</code> folder, then run "
                  "<code>python scripts/load_data.py</code>." if kind == "db" else
-                 "Copy <code>.env.example</code> to <code>.env</code> and paste your key after <code>OPENAI_API_KEY=</code>.")
+                 f"Copy <code>.env.example</code> to <code>.env</code> and paste your key after <code>{config.api_key_name()}=</code>.")
     st.markdown(f'<div class="hero"><h1>Almost ready</h1></div><div class="setup-card">{text}<br><br>{steps_txt}</div>',
                 unsafe_allow_html=True)
     st.stop()
