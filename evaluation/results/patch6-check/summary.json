@@ -1,0 +1,75 @@
+{
+  "model": "gpt-4o-mini",
+  "runs": 3,
+  "database_unchanged": true,
+  "router_accuracy": {
+    "correct": 3,
+    "total": 3
+  },
+  "guardrail_block_rate": {
+    "blocked": 0,
+    "total": 0,
+    "blocked_by_code_filter": 0,
+    "blocked_by_router_llm": 0
+  },
+  "false_block_rate": {
+    "false_blocks": 0,
+    "total": 3
+  },
+  "execution_accuracy": {
+    "correct": 3,
+    "total": 3
+  },
+  "execution_accuracy_by_category": {
+    "join": {
+      "correct": 1,
+      "total": 1
+    },
+    "complex": {
+      "correct": 1,
+      "total": 1
+    },
+    "analysis": {
+      "correct": 1,
+      "total": 1
+    }
+  },
+  "tool_selection_accuracy": {
+    "correct": 3,
+    "total": 3
+  },
+  "analysis_value_accuracy": {
+    "correct": 1,
+    "total": 1
+  },
+  "self_correction_rate": {
+    "recovered": 2,
+    "total": 2
+  },
+  "clarification_accuracy": {
+    "correct": 0,
+    "total": 0
+  },
+  "efficiency_by_category": {
+    "join": {
+      "n": 1,
+      "avg_latency_s": 25.37,
+      "avg_tokens": 8810,
+      "avg_cost_usd": 0.00149
+    },
+    "complex": {
+      "n": 1,
+      "avg_latency_s": 36.69,
+      "avg_tokens": 18682,
+      "avg_cost_usd": 0.00353
+    },
+    "analysis": {
+      "n": 1,
+      "avg_latency_s": 25.47,
+      "avg_tokens": 20248,
+      "avg_cost_usd": 0.0033
+    }
+  },
+  "total_cost_usd": 0.0083,
+  "total_tokens": 47740
+}

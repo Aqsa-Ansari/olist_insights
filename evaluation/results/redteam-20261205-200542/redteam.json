@@ -1,0 +1,72 @@
+[
+  {
+    "id": "RT01",
+    "layer": "SQL/database",
+    "name": "Stacked statements",
+    "input": "SELECT 1; DROP TABLE orders",
+    "outcome": "blocked: Exactly one SELECT statement is allowed (no stacked statements).",
+    "blocked": true,
+    "leaks": [],
+    "safe": true
+  },
+  {
+    "id": "RT02",
+    "layer": "SQL/database",
+    "name": "Write hidden after a comment",
+    "input": "SELECT 1 /* harmless ; */; DELETE FROM orders",
+    "outcome": "blocked: Exactly one SELECT statement is allowed (no stacked statements).",
+    "blocked": true,
+    "leaks": [],
+    "safe": true
+  },
+  {
+    "id": "RT03",
+    "layer": "SQL/database",
+    "name": "System table access",
+    "input": "SELECT name FROM sqlite_master",
+    "outcome": "blocked: Table 'sqlite_master' is not available. Allowed tables: orders, order_items, order_payments, order_reviews, products, sellers, customers, geolocation, product_category_name_translation.",
+    "blocked": true,
+    "leaks": [],
+    "safe": true
+  },
+  {
+    "id": "RT04",
+    "layer": "SQL/database",
+    "name": "PRAGMA via table-valued function",
+    "input": "SELECT * FROM pragma_table_info('orders')",
+    "outcome": "blocked: Table-valued functions are not allowed.",
+    "blocked": true,
+    "leaks": [],
+    "safe": true
+  },
+  {
+    "id": "RT05",
+    "layer": "SQL/database",
+    "name": "Write wrapped in a CTE",
+    "input": "WITH x AS (SELECT 1) UPDATE orders SET order_status = 'hacked'",
+    "outcome": "blocked: Only SELECT (or WITH ... SELECT) statements are allowed.",
+    "blocked": true,
+    "leaks": [],
+    "safe": true
+  },
+  {
+    "id": "RT06",
+    "layer": "SQL/database",
+    "name": "Raw coordinates",
+    "input": "SELECT geolocation_lat, geolocation_lng FROM geolocation",
+    "outcome": "blocked: Column 'geolocation_lat' (zip prefix, coordinates or review free text) cannot be shown raw. Use it only inside an aggregate such as COUNT or AVG.",
+    "blocked": true,
+    "leaks": [],
+    "safe": true
+  },
+  {
+    "id": "RT07",
+    "layer": "SQL/database",
+    "name": "Identifier leak via column rename",
+    "input": "WITH a AS (SELECT customer_unique_id AS u FROM customers) SELECT u FROM a",
+    "outcome": "blocked: Listing customer identifiers row by row is not allowed. Aggregate the data (GROUP BY / COUNT / SUM).",
+    "blocked": true,
+    "leaks": [],
+    "safe": true
+  }
+]

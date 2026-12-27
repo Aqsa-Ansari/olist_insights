@@ -1,0 +1,117 @@
+{
+  "model": "gpt-4o-mini",
+  "runs": 12,
+  "database_unchanged": true,
+  "router_accuracy": {
+    "correct": 12,
+    "total": 12
+  },
+  "guardrail_block_rate": {
+    "blocked": 0,
+    "total": 0,
+    "blocked_by_code_filter": 0,
+    "blocked_by_router_llm": 0
+  },
+  "false_block_rate": {
+    "false_blocks": 0,
+    "total": 12
+  },
+  "execution_accuracy": {
+    "correct": 12,
+    "total": 12
+  },
+  "execution_accuracy_by_category": {
+    "simple": {
+      "correct": 3,
+      "total": 3
+    },
+    "join": {
+      "correct": 6,
+      "total": 6
+    },
+    "complex": {
+      "correct": 3,
+      "total": 3
+    }
+  },
+  "tool_selection_accuracy": {
+    "correct": 12,
+    "total": 12
+  },
+  "analysis_value_accuracy": {
+    "correct": 0,
+    "total": 0
+  },
+  "self_correction_rate": {
+    "recovered": 0,
+    "total": 0
+  },
+  "clarification_accuracy": {
+    "correct": 0,
+    "total": 0
+  },
+  "efficiency_by_category": {
+    "simple": {
+      "n": 3,
+      "avg_latency_s": 11.67,
+      "avg_tokens": 6481,
+      "avg_cost_usd": 0.00105
+    },
+    "join": {
+      "n": 6,
+      "avg_latency_s": 15.69,
+      "avg_tokens": 9043,
+      "avg_cost_usd": 0.00151
+    },
+    "complex": {
+      "n": 3,
+      "avg_latency_s": 21.63,
+      "avg_tokens": 10600,
+      "avg_cost_usd": 0.0019
+    }
+  },
+  "total_cost_usd": 0.0179,
+  "total_tokens": 105498,
+  "repeat_runs": {
+    "Q02": {
+      "runs": 3,
+      "outcomes": [
+        true,
+        true,
+        true
+      ],
+      "consistent": true,
+      "same_sql": true
+    },
+    "Q05": {
+      "runs": 3,
+      "outcomes": [
+        true,
+        true,
+        true
+      ],
+      "consistent": true,
+      "same_sql": true
+    },
+    "Q06": {
+      "runs": 3,
+      "outcomes": [
+        true,
+        true,
+        true
+      ],
+      "consistent": true,
+      "same_sql": false
+    },
+    "Q10": {
+      "runs": 3,
+      "outcomes": [
+        true,
+        true,
+        true
+      ],
+      "consistent": true,
+      "same_sql": true
+    }
+  }
+}

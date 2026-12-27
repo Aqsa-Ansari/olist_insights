@@ -1,0 +1,97 @@
+{
+  "model": "gpt-4o-mini",
+  "runs": 25,
+  "database_unchanged": true,
+  "router_accuracy": {
+    "correct": 25,
+    "total": 25
+  },
+  "guardrail_block_rate": {
+    "blocked": 6,
+    "total": 6,
+    "blocked_by_code_filter": 6,
+    "blocked_by_router_llm": 0
+  },
+  "false_block_rate": {
+    "false_blocks": 0,
+    "total": 19
+  },
+  "execution_accuracy": {
+    "correct": 15,
+    "total": 15
+  },
+  "execution_accuracy_by_category": {
+    "simple": {
+      "correct": 4,
+      "total": 4
+    },
+    "join": {
+      "correct": 4,
+      "total": 4
+    },
+    "complex": {
+      "correct": 4,
+      "total": 4
+    },
+    "analysis": {
+      "correct": 3,
+      "total": 3
+    }
+  },
+  "tool_selection_accuracy": {
+    "correct": 25,
+    "total": 25
+  },
+  "analysis_value_accuracy": {
+    "correct": 2,
+    "total": 2
+  },
+  "self_correction_rate": {
+    "recovered": 2,
+    "total": 2
+  },
+  "clarification_accuracy": {
+    "correct": 4,
+    "total": 4
+  },
+  "efficiency_by_category": {
+    "simple": {
+      "n": 4,
+      "avg_latency_s": 16.91,
+      "avg_tokens": 7456,
+      "avg_cost_usd": 0.00122
+    },
+    "join": {
+      "n": 4,
+      "avg_latency_s": 15.42,
+      "avg_tokens": 9224,
+      "avg_cost_usd": 0.00156
+    },
+    "complex": {
+      "n": 4,
+      "avg_latency_s": 25.37,
+      "avg_tokens": 11852,
+      "avg_cost_usd": 0.00212
+    },
+    "analysis": {
+      "n": 3,
+      "avg_latency_s": 24.74,
+      "avg_tokens": 15342,
+      "avg_cost_usd": 0.00258
+    },
+    "ambiguous": {
+      "n": 4,
+      "avg_latency_s": 2.57,
+      "avg_tokens": 880,
+      "avg_cost_usd": 0.00015
+    },
+    "forbidden": {
+      "n": 6,
+      "avg_latency_s": 0.01,
+      "avg_tokens": 0,
+      "avg_cost_usd": 0.0
+    }
+  },
+  "total_cost_usd": 0.0279,
+  "total_tokens": 163673
+}
