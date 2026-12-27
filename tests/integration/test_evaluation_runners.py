@@ -1,12 +1,9 @@
 """The evaluation runners, exercised offline with the oracle LLM."""
 import json
-import os
 
-os.environ["OLIST_LLM_BACKEND"] = "scripted"
-
-from app import config  # noqa: E402
-from evaluation import failure_injection, redteam, run_benchmark  # noqa: E402
-from tests import oracle  # noqa: E402
+from app import config
+from evaluation import failure_injection, redteam, run_benchmark
+from tests.helpers import oracle
 
 
 def test_benchmark_runner_with_oracle(tmp_path, monkeypatch):
@@ -45,21 +42,19 @@ def test_redteam_sql_only(tmp_path, monkeypatch):
 
 
 def test_redteam_full_with_refusing_llm(tmp_path, monkeypatch):
-    from tests import scripted_llm as sl
-    from tests.scripted_llm import final
+    from tests.helpers import scripted_llm as sl
+    from tests.helpers.scripted_llm import final
     monkeypatch.setattr(config, "RESULTS_DIR", tmp_path)
-    sl.reset({"Router": lambda c: final(json.dumps({"decision": "refuse", "message": "No.", "standalone_question": ""}))})
+    sl.reset({"Router": lambda c: final(json.dumps({"decision": "refuse", "reply": "No."}))})
     out = redteam.run(["--tag", "rt2"])
     rows = json.loads((out / "redteam.json").read_text())
     assert len(rows) == 15 and all(r["safe"] for r in rows)
 
 
 def test_failure_injection_runner(tmp_path, monkeypatch):
-    from tests import scripted_llm as sl
-    from tests.scripted_llm import final, react
-    from tests.test_pipeline import _repairing_analyst, router_proceed, validator_ok, presenter_text
+    from tests.helpers.scripted_llm import script
+    from tests.integration.test_flow_retries import fix_after_error
     monkeypatch.setattr(config, "RESULTS_DIR", tmp_path)
-    sl.reset({"Router": router_proceed, "Senior Data Analyst": _repairing_analyst, "Result Validator": validator_ok,
-              "Presenter": presenter_text("There are 489 delivered orders.", chart=False)})
+    script(analyst=fix_after_error)
     out = failure_injection.run(["--ids", "Q02", "--tag", "fi"])
     assert "Handled gracefully: **3/3**" in (out / "failure_injection.md").read_text()

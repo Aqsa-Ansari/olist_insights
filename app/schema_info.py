@@ -1,6 +1,8 @@
 """Schema overview and business glossary shown to the agents (kept short to save tokens)."""
 from __future__ import annotations
 
+import re
+
 SCHEMA_OVERVIEW = """\
 Olist Brazilian e-commerce database (SQLite). Dates are TEXT 'YYYY-MM-DD HH:MM:SS' (use strftime / julianday).
 Data covers roughly 2016-09 to 2018-10; almost all orders are in 2017-2018.
@@ -93,7 +95,7 @@ def lookup_term(term: str) -> str:
         return "Provide a business term such as revenue, delivery time, late delivery, review score, category."
     hits = []
     for keys, definition in GLOSSARY:
-        if any(k in t or t in k for k in keys):
+        if any(re.search(rf"\b{re.escape(k)}s?\b", t) or re.search(rf"\b{re.escape(t)}\b", k) for k in keys):
             hits.append(definition)
     if not hits:
         return ("No glossary entry for that term. Use the schema and choose the most natural definition; "
@@ -101,23 +103,21 @@ def lookup_term(term: str) -> str:
     return "\n".join(f"- {h}" for h in hits[:4])
 
 
-# Short, non-negotiable rules injected directly into the Analyst and Validator prompts
+# Business definitions given to both the Analyst and the Validator
 KEY_RULES = """\
-KEY DEFINITIONS (follow exactly):
-- Revenue / sales = SUM(order_items.price) joined to orders WHERE order_status = 'delivered'. Freight is NOT included.
-  NEVER compute revenue or sales from order_payments. Use order_payments only when the question is explicitly about payments,
-  payment types, installments or amounts paid.
-- Do not join order_payments or order_reviews to order_items when computing item-based metrics (it multiplies rows).
-  Compute review metrics from order_reviews and payment metrics from order_payments separately.
+KEY DEFINITIONS (company data dictionary):
+- Revenue / sales = SUM(order_items.price) joined to orders WHERE order_status = 'delivered'. Freight is not included.
+  order_payments is for questions about payments, payment types, installments or amounts paid, not for revenue.
 - Items sold = COUNT(*) of order_items rows. Customers = COUNT(DISTINCT customer_unique_id).
 - Delivery time (days) = julianday(order_delivered_customer_date) - julianday(order_purchase_timestamp), delivered orders only.
-- Late delivery = order_delivered_customer_date > order_estimated_delivery_date.
-- Review score = AVG(order_reviews.review_score) over review rows (several reviews per order is normal and acceptable).
+- Late delivery = order_delivered_customer_date > order_estimated_delivery_date, delivered orders only.
+- Review score = AVG(order_reviews.review_score) over review rows (several reviews per order are possible).
 - Categories: show English names via product_category_name_translation.
-- Apply the delivered-orders filter for revenue/sales, delivery time and late delivery. Do NOT filter by order_status for items sold,
-  average price, freight or review counts unless the user asks.
-- No period named = all dates (no date filter). Rankings and top-N: highest first (use RANK() OVER for rank columns).
-- Averages by group (state, category, seller...) are computed directly over the underlying rows. Never average values that were
-  already averaged (no "average of averages") unless the user asks for it.
-- Use short table aliases (o, oi, r, p, c, s, t). Never use an SQL keyword such as or, and, by, to, in, is, on, as as an alias.
+- Order status: revenue, sales, delivery time and lateness use delivered orders only. Every other measure uses all
+  orders unless the user names a status.
+- No period named = all dates. Rankings and top-N: highest first (RANK() OVER for rank columns).
+- Averages by group are computed over the underlying rows, not over values that were already averaged.
+- order_items, order_payments and order_reviews can each have several rows per order: aggregate per order first
+  before combining them.
+- Use short table aliases (o, oi, r, p, c, s, t), never an SQL keyword such as or, and, by, to, in, is, on, as.
 """

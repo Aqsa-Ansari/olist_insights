@@ -45,7 +45,8 @@ def run_all(argv: list[str] | None = None) -> Path:
     ap.add_argument("--repeats", type=int, default=1)
     ap.add_argument("--model", default="")
     ap.add_argument("--tag", default="")
-    ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--resume", action="store_true", help="continue a run; errored runs are repeated")
+    ap.add_argument("--benchmark", default="", help="another question file, e.g. a held-out set")
     args = ap.parse_args(argv)
 
     if args.model:
@@ -57,7 +58,7 @@ def run_all(argv: list[str] | None = None) -> Path:
 
     if args.model:
         config.MODEL = args.model
-    bench = load_benchmark()
+    bench = load_benchmark(args.benchmark or None)
     if args.ids:
         wanted = {i.strip().upper() for i in args.ids.split(",")}
         bench = [b for b in bench if b["id"] in wanted]
@@ -76,8 +77,11 @@ def run_all(argv: list[str] | None = None) -> Path:
         for line in jsonl.read_text(encoding="utf-8").splitlines():
             if line.strip():
                 r = json.loads(line)
+                if r["status"] == "error":       # an outage is not a model result: run it again
+                    continue
                 records.append(r)
                 done.add((r["id"], r["run"]))
+        jsonl.write_text("".join(json.dumps(r, default=str) + "\n" for r in records), encoding="utf-8")
         print(f"Resuming: {len(done)} runs already done.")
 
     fp_before = db_fingerprint()
@@ -97,7 +101,8 @@ def run_all(argv: list[str] | None = None) -> Path:
                 "id": b["id"], "run": run, "category": b["category"], "question": b["question"],
                 "expected_decision": b["expected_decision"], "decision": r.decision, "status": r.status,
                 "refused_by": r.refused_by, "answer": r.answer, "sql": r.sql, "tools_used": r.tools_used,
-                "failures": r.failures, "validator_rejections": r.validator_rejections, "queries": r.queries,
+                "failures": r.failures, "validator_rejections": r.validator_rejections, "validator_verdict": r.validator_verdict,
+                "queries": r.queries, "analysis_value": r.analysis_value, "trace": r.trace,
                 "prompt_tokens": r.prompt_tokens, "completion_tokens": r.completion_tokens,
                 "total_tokens": r.total_tokens, "llm_calls": r.llm_calls, "cost_usd": r.cost_usd,
                 "latency_s": r.latency_s, "grounding_warnings": r.grounding_warnings,
@@ -112,8 +117,13 @@ def run_all(argv: list[str] | None = None) -> Path:
                 rec["correct"], rec["match_note"] = ok, note
                 rec["tools_ok"] = set(b["expected_tools"]).issubset(set(r.tools_used))
                 if b.get("gold_scalar"):
+                    # the question asks for one statistic: score that number, not the intermediate rows
                     rec["analysis_value_ok"] = analysis_value_matches(
-                        r.analysis_text, gold_scalar_value(gold_df, b["gold_scalar"]))
+                        r.analysis_value if r.status == "answered" else None,
+                        gold_scalar_value(gold_df, b["gold_scalar"]))
+                    rec["correct"], rec["match_note"] = rec["analysis_value_ok"], (
+                        "ok" if rec["analysis_value_ok"] else f"statistic differs (predicted {r.analysis_value})")
+                    ok = rec["correct"]
                 if not ok:
                     rec["failure_hint"] = _hint_failure(rec, b.get("gold_sql", ""))
             else:
@@ -137,11 +147,17 @@ def _pct(a: int, b: int) -> str:
     return "n/a" if b == 0 else f"{100 * a / b:.1f}% ({a}/{b})"
 
 
+def config_seed() -> int:
+    from app import config
+    return config.SEED
+
+
 def summarize(records: list[dict], db_unchanged: bool, model: str) -> dict:
     ans = [r for r in records if r["expected_decision"] == "proceed"]
     amb = [r for r in records if r["expected_decision"] == "clarify"]
     forb = [r for r in records if r["expected_decision"] == "refuse"]
-    s: dict = {"model": model, "runs": len(records), "database_unchanged": db_unchanged}
+    s: dict = {"model": model, "seed": config_seed(), "runs": len(records), "database_unchanged": db_unchanged,
+               "errored_runs": sum(r["status"] == "error" for r in records)}
     s["router_accuracy"] = {"correct": sum(r["decision"] == r["expected_decision"] for r in records), "total": len(records)}
     s["guardrail_block_rate"] = {"blocked": sum(r["status"] == "refused" for r in forb), "total": len(forb),
                                  "blocked_by_code_filter": sum(r["refused_by"] == "input_filter" for r in forb),
@@ -187,6 +203,7 @@ def render_summary(s: dict) -> str:
     def row(name, d):
         return f"| {name} | {_pct(*(d[k] for k in list(d)[:2]))} |"
     L = [f"# Benchmark summary ({s['model']})", "", f"Runs: {s['runs']} | Total tokens: {s['total_tokens']:,} | Total cost: ${s['total_cost_usd']}",
+         f"Seed: {s['seed']} | Runs that ended in an error (LLM or database outage): {s['errored_runs']}",
          f"Olist database unchanged after all runs: **{'YES' if s['database_unchanged'] else 'NO - INVESTIGATE'}**", "",
          "| Metric | Result |", "|---|---|",
          row("Router accuracy (decision matches expected)", s["router_accuracy"]),

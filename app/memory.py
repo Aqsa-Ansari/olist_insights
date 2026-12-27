@@ -5,6 +5,7 @@ import json
 import sqlite3
 import time
 import uuid
+from contextlib import closing, contextmanager
 
 import pandas as pd
 
@@ -21,12 +22,18 @@ CREATE INDEX IF NOT EXISTS idx_messages_chat ON messages(chat_id);
 MAX_STORED_ROWS = 200
 
 
-def _conn() -> sqlite3.Connection:
+def _open() -> sqlite3.Connection:
     config.HISTORY_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     c = sqlite3.connect(config.HISTORY_DB_PATH)
     c.execute("PRAGMA foreign_keys = ON")
     c.executescript(_SCHEMA)
     return c
+
+
+@contextmanager
+def _conn():
+    with closing(_open()) as c, c:          # commit, then really close
+        yield c
 
 
 def new_chat(title: str = "New chat") -> str:
@@ -52,6 +59,8 @@ def delete_chat(chat_id: str) -> None:
     with _conn() as c:
         c.execute("DELETE FROM messages WHERE chat_id=?", (chat_id,))
         c.execute("DELETE FROM chats WHERE id=?", (chat_id,))
+    from app.pipeline import forget_conversation
+    forget_conversation(chat_id)
 
 
 def add_message(chat_id: str, role: str, content: str, payload: dict | None = None) -> None:

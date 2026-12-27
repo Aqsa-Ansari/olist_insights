@@ -8,7 +8,7 @@ from pathlib import Path
 import pandas as pd
 
 from app import config
-from app.guardrails import GuardrailViolation, mask_dataframe, validate_sql
+from app.guardrails import GuardrailViolation, UncheckableSQL, clean_sql, mask_dataframe, validate_sql
 
 _BLOCKED_FUNCS = {"load_extension", "readfile", "writefile", "edit", "fts3_tokenizer"}
 
@@ -50,6 +50,8 @@ def connect_readonly(db_path: Path | str | None = None) -> sqlite3.Connection:
         uri = f"file:{path.resolve().as_posix()}?mode=ro"
         conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
         conn.execute("PRAGMA query_only = ON")
+        if hasattr(conn, "setlimit"):   # no giant strings/blobs from printf(), randomblob(), group_concat()
+            conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 2_000_000)
         real = {r[0].lower() for r in conn.execute("SELECT name FROM sqlite_master") if r[0]}
         conn.set_authorizer(_authorizer_factory(real))
         return conn
@@ -65,7 +67,17 @@ def execute_readonly(sql: str, db_path=None, timeout_s: float | None = None,
     """
     timeout_s = config.QUERY_TIMEOUT_S if timeout_s is None else timeout_s
     max_rows = config.MAX_ROWS if max_rows is None else max_rows
-    validated = validate_sql(sql)
+    try:
+        validated = validate_sql(sql)
+    except UncheckableSQL:
+        # A mistyped column also defeats the analysis. Let SQLite compile (not run) the statement, which
+        # already passed the structural checks, so the Analyst gets the real error and can repair it.
+        conn = connect_readonly(db_path)
+        try:
+            conn.execute("EXPLAIN " + clean_sql(sql).rstrip(";"))
+        finally:
+            conn.close()
+        raise
     conn = connect_readonly(db_path)
     deadline = time.monotonic() + timeout_s
     timed_out = {"v": False}
@@ -84,6 +96,8 @@ def execute_readonly(sql: str, db_path=None, timeout_s: float | None = None,
         truncated = len(rows) > max_rows
         rows = rows[:max_rows]
         df = pd.DataFrame(rows, columns=cols)
+    except sqlite3.DataError:
+        raise GuardrailViolation("The query builds a value that is too large. Aggregate differently.")
     except sqlite3.OperationalError as e:
         if timed_out["v"] or "interrupted" in str(e).lower():
             raise QueryTimeout(f"Query exceeded the {timeout_s:g}-second time limit.")
@@ -93,7 +107,7 @@ def execute_readonly(sql: str, db_path=None, timeout_s: float | None = None,
     finally:
         conn.close()
     if mask:
-        df = mask_dataframe(df)
+        df = mask_dataframe(df, validated.masked_positions)
     return df, truncated, validated.sql
 
 

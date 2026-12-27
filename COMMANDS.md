@@ -66,6 +66,7 @@ No flags.
 | `--repeats N` | Run each selected question N times (reliability check). | 1 |
 | `--model NAME` | Use another model for this run, e.g. `gpt-4o`. | `OLIST_MODEL` from `.env` |
 | `--tag NAME` | Name of the output folder. Does not change what runs. | timestamp + model |
+| `--benchmark FILE` | Use another question file, e.g. a held-out set. | `evaluation/benchmark.json` |
 | `--resume` | Continue an interrupted run in the same `--tag` folder without paying again for finished questions. | off |
 
 Examples:
@@ -119,9 +120,9 @@ Output: `failure_injection.md`. Expected: bad column and timeout are retried and
 
 | Command | What it does |
 |---|---|
-| `python -m pytest` | Runs all tests (guardrails, tools, the CrewAI flow with a fake model, loader, memory, scoring, evaluation runners). |
+| `python -m pytest` | Runs all tests (`tests/unit` and `tests/integration`). |
 | `python -m pytest -q` | Same, with short output. |
-| `python -m pytest tests/test_guardrails.py` | Runs one test file. |
+| `python -m pytest tests/unit/test_sql_policy.py` | Runs one test file. |
 | `python -m pytest -k "chart"` | Runs only tests whose name contains "chart". |
 | `python -m pytest -x` | Stops at the first failure. |
 
@@ -141,7 +142,8 @@ Put these in `.env`, or set them for one session in PowerShell, e.g. `$env:OLIST
 | `OLIST_TRACE` | Set to `0` to stop writing `data/trace.log`. | on |
 | `OLIST_TRACE_FILE` | Path of the trace log. | `data/trace.log` |
 
-(`OLIST_LLM_BACKEND=scripted` is used only by the automated tests; do not set it for normal use.)
+| `OLIST_SEED` | Seed sent to the model (improves, but does not guarantee, repeatability). | `42` |
+| `OLIST_FLOW_STATE_DB` | Where the Flow keeps conversation state. | `data/flow_state.db` |
 
 ---
 

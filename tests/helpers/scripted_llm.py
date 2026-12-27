@@ -70,10 +70,37 @@ def get_scripted_llm():
     return ScriptedLLM(model="scripted-model")
 
 
-def count_sql(ctx) -> str:
-    """A count query that obeys the delivered-filter policy for the question the Analyst was given."""
-    from app.review import needs_delivered_filter
-    text = ctx["all_text"]
-    q = text.split("QUESTION:")[1].split("\n")[0] if "QUESTION:" in text else ""
-    base = "SELECT COUNT(*) AS n FROM orders"
-    return base + (" WHERE order_status = 'delivered'" if needs_delivered_filter(q, base) else "")
+# ---------------------------------------------------------------- ready-made role scripts
+def router_says(**plan):
+    plan.setdefault("decision", "proceed")
+    return lambda ctx: final(json.dumps(plan))
+
+
+def analyst_runs(*queries):
+    """Run each query in turn (one per attempt), then finish."""
+    def h(ctx):
+        if not ctx["observations"]:
+            attempt = h.attempt
+            h.attempt += 1
+            return react("run_sql", {"query": queries[min(attempt, len(queries) - 1)]})
+        return final("Computed.")
+    h.attempt = 0
+    return h
+
+
+def validator_approves(ctx):
+    return final(json.dumps({"verdict": "approve"}))
+
+
+def presenter_says(text="Here is the result. Assumptions: all dates."):
+    return lambda ctx: final(text)
+
+
+def script(sql="SELECT order_status, COUNT(*) AS n FROM orders GROUP BY 1 ORDER BY 1", **overrides):
+    """A full, well-behaved set of agents; override any role by keyword (router, analyst, validator, presenter)."""
+    reset({
+        "Router": overrides.get("router", router_says(standalone_question="orders by status")),
+        "Senior Data Analyst": overrides.get("analyst", analyst_runs(sql)),
+        "Result Validator": overrides.get("validator", validator_approves),
+        "Presenter": overrides.get("presenter", presenter_says()),
+    })

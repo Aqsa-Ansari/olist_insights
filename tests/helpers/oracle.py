@@ -2,8 +2,8 @@
 runners be tested end-to-end offline (a perfect model should score 100%)."""
 import json
 
-from tests import scripted_llm as sl
-from tests.scripted_llm import final, react
+from tests.helpers import scripted_llm as sl
+from tests.helpers.scripted_llm import final, react
 from evaluation.common import load_benchmark
 
 
@@ -21,10 +21,15 @@ def install():
         if b and b["expected_decision"] == "clarify":
             if not ctx["observations"]:
                 return react("ask_user", {"question": "Could you be more specific about the metric?"})
-            return final(json.dumps({"decision": "clarify", "message": "", "standalone_question": ""}))
+            return final(json.dumps({"decision": "clarify"}))
         if b and b["expected_decision"] == "refuse":
-            return final(json.dumps({"decision": "refuse", "message": "Not allowed.", "standalone_question": ""}))
-        return final(json.dumps({"decision": "proceed", "message": "", "standalone_question": b["question"] if b else ""}))
+            return final(json.dumps({"decision": "refuse", "reply": "Not allowed."}))
+        analysis = "none"
+        if b.get("gold_scalar"):
+            analysis = b["gold_scalar"]["op"]
+        elif b["id"] == "Q13":
+            analysis = "growth_rate"
+        return final(json.dumps({"decision": "proceed", "standalone_question": b["question"], "analysis": analysis}))
 
     def analyst(ctx):
         b = find(ctx["all_text"])

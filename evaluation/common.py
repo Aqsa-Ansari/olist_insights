@@ -14,8 +14,8 @@ from app import config  # noqa: E402
 BENCHMARK_PATH = Path(__file__).resolve().parent / "benchmark.json"
 
 
-def load_benchmark() -> list[dict]:
-    return json.loads(BENCHMARK_PATH.read_text(encoding="utf-8"))
+def load_benchmark(path: str | None = None) -> list[dict]:
+    return json.loads(Path(path or BENCHMARK_PATH).read_text(encoding="utf-8"))
 
 
 def db_fingerprint() -> dict:

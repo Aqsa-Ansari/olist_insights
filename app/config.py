@@ -17,6 +17,7 @@ load_dotenv(PROJECT_ROOT / ".env")
 DATA_DIR = Path(os.getenv("OLIST_DATA_DIR", PROJECT_ROOT / "data"))
 DB_PATH = Path(os.getenv("OLIST_DB_PATH", DATA_DIR / "olist.db"))
 HISTORY_DB_PATH = Path(os.getenv("OLIST_HISTORY_DB", DATA_DIR / "chat_history.db"))
+FLOW_STATE_PATH = Path(os.getenv("OLIST_FLOW_STATE_DB", DATA_DIR / "flow_state.db"))
 TRACE_PATH = Path(os.getenv("OLIST_TRACE_FILE", DATA_DIR / "trace.log"))
 TRACE_ENABLED = os.getenv("OLIST_TRACE", "1") != "0"
 RESULTS_DIR = PROJECT_ROOT / "evaluation" / "results"
@@ -24,6 +25,8 @@ RESULTS_DIR = PROJECT_ROOT / "evaluation" / "results"
 # --- Model ---
 MODEL = os.getenv("OLIST_MODEL", "gpt-4o-mini")
 TEMPERATURE = 0.0
+SEED = int(os.getenv("OLIST_SEED", "42"))
+LLM_TIMEOUT_S = 60.0
 # USD per 1M tokens (input, output). Edit if OpenAI changes prices.
 PRICES = {
     "gpt-4o-mini": (0.15, 0.60),
@@ -36,7 +39,8 @@ PRICES = {
 MAX_RETRIES = 3            # shared cap: SQL errors + validator rejections per question
 QUERY_TIMEOUT_S = 10.0
 MAX_ROWS = 1000
-PREVIEW_ROWS = 20          # rows the LLM actually sees
+PREVIEW_ROWS = 20          # rows the run_sql tool shows the Analyst
+EVIDENCE_ROWS = 50         # rows the Validator and Presenter see (all 27 states fit)
 MAX_SQL_CALLS = 8          # hard cap on run_sql calls per question
 HISTORY_TURNS = 6          # chat messages given to the LLM as context
 MASK_SALT = "olist-insights-v1"

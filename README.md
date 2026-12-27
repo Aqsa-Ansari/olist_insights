@@ -2,7 +2,7 @@
 
 A multi-agent, read-only natural-language data analyst built with **CrewAI** (Router, Analyst, Validator, Presenter) over the
 **Olist Brazilian e-commerce** dataset in SQLite, with a **Streamlit** chat interface.
-Safety is enforced **in code**, not only in prompts.
+Safety is enforced **in code** (input guard, SQL policy, read-only database, CrewAI task guardrails), not only in prompts.
 
 ## 1. Setup (Windows 11, PyCharm, Python 3.12, venv)
 
@@ -26,27 +26,30 @@ Development uses `gpt-4o-mini` (set by `OLIST_MODEL` in `.env`). For the final e
 ## 2. How it works
 
 ```
-User -> input filter (code) -> Router agent -> clarify | refuse | Analyst <-> Validator (retry loop, max 3) -> Presenter
-                                                          |
-                              tools: describe_table, lookup_data_dictionary, run_sql, analyze_results
-                              run_sql -> sqlglot check -> read-only SQLite (authorizer, 10 s timeout, 1,000 rows) -> masking
+Flow:  receive (input guard) -> blocked -----------------------------------> finalize
+                             -> run_crew -> review -> done ----------------> finalize (persists state)
+                                              ^  \-> revise -> revise_crew --|
+
+Crew (one, four agents, sequential):
+  route (Router) -> analyse (Analyst)* -> validate (Validator)* -> present (Presenter)*      * conditional
 ```
 
-| Layer | What it does | Where |
+| Part | What it does | Where |
 |---|---|---|
-| Input filter | Deterministic refusal of destructive, injection, raw-SQL, system-object and bulk-personal-data requests before any LLM call | `app/guardrails.py` |
-| Router (LLM) | proceed / clarify (via `ask_user`) / refuse; rewrites follow-ups as standalone questions | `app/agents.py` |
-| SQL guardrail | sqlglot: exactly one SELECT / WITH...SELECT, allowlisted tables, no PRAGMA/ATTACH/sqlite_master, no raw zip/coordinates/review text, no row-by-row customer identifiers | `app/guardrails.py` |
-| Database | Opened `mode=ro` + `query_only` + SQLite authorizer (denies everything except SELECT) + timeout + row cap | `app/db.py` |
-| Masking | `customer_id` / `customer_unique_id` hashed; excluded columns dropped | `app/guardrails.py` |
-| Retry cap | One shared counter (SQL errors + safety blocks + validator rejections), max 3 retries, enforced in the Flow and in `run_sql` | `app/pipeline.py`, `app/tools.py` |
-| Validator | Separate agent reviews the SQL and result; rejected results are never shown | `app/agents.py` |
-| Grounding check | Numbers in the final answer are matched to the result table; mismatches show a warning | `app/pipeline.py` |
+| Flow state | Typed `AnalyticsState`, persisted per chat id (`data/flow_state.db`); holds conversation history, plan, results, retry budget | `app/state.py`, `app/pipeline.py` |
+| Crew | One crew; a Validator rejection re-runs the same agents from the analyse task | `app/crew.py`, `app/agents.py` |
+| Task guardrails | Passed as `Task(guardrail=...)`; a failure sends the same agent back with the reason | `app/task_guardrails.py` |
+| Input guard | Refuses only unambiguous destructive, injection, raw-SQL and bulk-personal-data requests before any model call | `app/guardrails.py` |
+| SQL policy | One read-only statement, allowlisted tables, column lineage so private data cannot escape by renaming or aggregating | `app/guardrails.py` |
+| Database | `mode=ro`, `query_only`, authorizer, timeout, row cap, value size limit | `app/db.py` |
+| Retry budget | One shared counter (SQL errors, analyst guardrail failures, validator rejections), max 3 retries | Flow state |
 
-The model only ever sees the schema text, the question, recent chat turns and a **20-row preview** of each result, so database size
-does not affect
-
-Saved chats live in their own file (`data/chat_history.db`), never in the Olist database.
+| Guardrail | Checks |
+|---|---|
+| Router | valid decision; no second clarification in a row; a clarification is self-checked once; direct replies state no figures |
+| Analyst | a successful query exists; the planned analysis ran; possible join double counting is raised once |
+| Validator | a rejection quotes the SQL or result it objects to |
+| Presenter | numbers are traceable to the result; no raw identifiers; a requested chart is created |
 
 ## 3. Evaluation (what to run, in this order)
 
@@ -74,18 +77,18 @@ Execution accuracy compares returned rows (column names and row order ignored, n
 ```powershell
 python -m pytest
 ```
-160 tests: guardrails and 30+ attack strings, tools, the real CrewAI flow driven by a scripted fake LLM (routing, clarification,
-self-correction, retry cap, validator rejection, database outage, LLM failure, secret scrubbing), the loader, memory,
-the scoring logic and all evaluation runners (a perfect "oracle" model scores 100%).
+`tests/unit/` tests one component per file. `tests/integration/` tests the real crew and Flow with a scripted model,
+plus one run through CrewAI's real OpenAI client against a local fake server. `tests/helpers/` holds the fake models.
+These tests check the software, not how well a real model answers; use the benchmark for that.
 
 ## 5. Project layout
 
 ```
 streamlit_app.py        the chat UI
-app/                    config, guardrails, db, tools, agents, pipeline (Flow), memory, charts, styling
-scripts/load_data.py    CSV/zip -> SQLite;  make_synthetic_db.py builds a tiny fake Olist DB for tests/demos
+app/                    pipeline (Flow), crew, agents, task_guardrails, state, tools, guardrails, db, charts, memory
+scripts/                load_data.py (CSV/zip -> SQLite), make_synthetic_db.py (tiny fake database for tests)
 evaluation/             benchmark.json, run_benchmark.py, redteam.py, failure_injection.py, gold_check.py, scoring.py
-tests/                  pytest suite and the scripted fake LLM
+tests/                  unit/, integration/, helpers/
 ```
 
 ## 6. Troubleshooting

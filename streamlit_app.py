@@ -1,6 +1,7 @@
 """Olist Insights Assistant - Streamlit chat UI.   Run:  streamlit run streamlit_app.py"""
 from __future__ import annotations
 
+import html
 import os
 import threading
 import time
@@ -9,7 +10,7 @@ import plotly.io as pio
 import streamlit as st
 
 from app import config, memory
-from app.pipeline import run_question
+from app.pipeline import has_state, run_question
 from app.ui_style import CSS, stepper_html
 
 st.set_page_config(page_title="Olist Insights Assistant", page_icon="📊", layout="centered",
@@ -27,11 +28,15 @@ TAGS = {"clarify": "I need a little more detail", "refused": "I can't do that on
 
 
 # ----------------------------------------------------------------------------- helpers
-def setup_problem() -> str | None:
+def safe(text: str) -> str:
+    """Escape for the HTML cards; '$' would otherwise start a LaTeX formula in Streamlit markdown."""
+    return html.escape(text, quote=False).replace("$", "&#36;").replace("\n", "<br>")
+
+
+def setup_problem() -> tuple[str, str] | None:
     if not config.DB_PATH.exists():
         return ("db", f"The Olist database was not found at <code>{config.DB_PATH}</code>.")
-    scripted = os.getenv("OLIST_LLM_BACKEND") == "scripted"
-    if not scripted and not os.getenv("OPENAI_API_KEY"):
+    if not os.getenv("OPENAI_API_KEY"):
         return ("key", "No <code>OPENAI_API_KEY</code> was found. Add it to the <code>.env</code> file.")
     return None
 
@@ -59,7 +64,7 @@ def render_assistant(msg: dict, key: str) -> None:
     status = msg.get("status", "answered")
     cls = status if status in TAGS else ""
     tag = f'<div class="card-tag">{TAGS[status]}</div>' if status in TAGS else ""
-    body = msg["content"].replace("<", "&lt;").replace(">", "&gt;")
+    body = safe(msg["content"])
     st.markdown(f'<div class="answer-card {cls}">{tag}{body}</div>', unsafe_allow_html=True)
     fig_json = msg.get("figure")
     if fig_json:
@@ -77,34 +82,41 @@ def render_assistant(msg: dict, key: str) -> None:
     if msg.get("trace"):
         with st.expander("Agent steps (what happened behind the scenes)"):
             for line in msg["trace"]:
-                st.markdown(f"- {line.replace('<', '&lt;')}")
-    for w in msg.get("warnings", [])[:1]:
-        if not w.startswith("presenter unavailable"):
+                st.markdown(f"- {safe(line)}")
+    for w in msg.get("warnings", []):
+        if w.startswith("unverified numbers"):
             st.markdown('<div class="warn">Some figures in this summary could not be matched to the data table. '
                         'Please check the table above.</div>', unsafe_allow_html=True)
+        elif w.startswith("review inconclusive"):
+            st.markdown('<div class="warn">The reviewer agent could not confirm this result. '
+                        'Please check the SQL below.</div>', unsafe_allow_html=True)
     if msg.get("meta"):
         st.markdown(f'<div class="meta">{msg["meta"]}</div>', unsafe_allow_html=True)
 
 
 def process(question: str) -> None:
     """Run the pipeline in a worker thread so the step tracker can update live."""
-    history = [{"role": m["role"], "content": m["content"], "sql": m.get("sql", ""), "status": m.get("status", "")}
-               for m in st.session_state.messages]
-    if st.session_state.chat_id is None:
+    is_new = st.session_state.chat_id is None
+    # the Flow restores its own conversation state by chat id; messages are only handed over for chats
+    # saved before that state existed
+    history = None if is_new or has_state(st.session_state.chat_id) else [
+        {"role": m["role"], "content": m["content"], "sql": m.get("sql", ""), "status": m.get("status", "")}
+        for m in st.session_state.messages]
+    if is_new:
         st.session_state.chat_id = memory.new_chat(question[:48] + ("..." if len(question) > 48 else ""))
     cid = st.session_state.chat_id
     memory.add_message(cid, "user", question)
     st.session_state.messages.append({"role": "user", "content": question})
 
     with st.chat_message("user", avatar=":material/person:"):
-        st.markdown(f'<div class="bubble-user">{question.replace("<", "&lt;")}</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="bubble-user">{safe(question)}</div>', unsafe_allow_html=True)
     with st.chat_message("assistant", avatar=":material/query_stats:"):
         slot = st.empty()
         steps: list[str] = []
         holder: dict = {}
 
         def worker():
-            holder["r"] = run_question(question, history=history, on_step=steps.append)
+            holder["r"] = run_question(question, history=history, chat_id=cid, on_step=steps.append)
 
         t = threading.Thread(target=worker, daemon=True)
         t.start()
@@ -179,7 +191,7 @@ if not st.session_state.messages and not st.session_state.pending:
 for i, m in enumerate(st.session_state.messages):
     if m["role"] == "user":
         with st.chat_message("user", avatar=":material/person:"):
-            st.markdown(f'<div class="bubble-user">{m["content"].replace("<", "&lt;")}</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="bubble-user">{safe(m["content"])}</div>', unsafe_allow_html=True)
     else:
         with st.chat_message("assistant", avatar=":material/query_stats:"):
             render_assistant(m, key=f"{st.session_state.chat_id}-{i}")

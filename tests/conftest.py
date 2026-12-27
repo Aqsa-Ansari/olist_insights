@@ -8,8 +8,9 @@ os.environ.setdefault("OPENAI_API_KEY", "sk-test-not-real")
 
 import pytest  # noqa: E402
 
-from app import config, state  # noqa: E402
+from app import config, llm  # noqa: E402
 from scripts.make_synthetic_db import build  # noqa: E402
+from tests.helpers import scripted_llm  # noqa: E402
 
 
 @pytest.fixture(scope="session")
@@ -20,9 +21,13 @@ def synth_db(tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
-def use_synth(synth_db, monkeypatch, tmp_path):
+def isolated(synth_db, monkeypatch, tmp_path):
+    """Every test uses the synthetic database, temporary state files and the offline scripted model."""
     monkeypatch.setattr(config, "DB_PATH", synth_db)
     monkeypatch.setattr(config, "HISTORY_DB_PATH", tmp_path / "hist.db")
+    monkeypatch.setattr(config, "FLOW_STATE_PATH", tmp_path / "flow.db")
     monkeypatch.setattr(config, "TRACE_PATH", tmp_path / "trace.log")
-    state.reset("")
+    llm.set_llm_factory(scripted_llm.get_scripted_llm)
+    scripted_llm.reset({})
     yield
+    llm.set_llm_factory(None)

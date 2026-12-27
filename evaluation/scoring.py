@@ -2,8 +2,8 @@
 with numeric tolerance. Extra predicted columns are allowed (gold columns must all be present)."""
 from __future__ import annotations
 
+import itertools
 import math
-import re
 from typing import Any
 
 import pandas as pd
@@ -61,29 +61,24 @@ def results_match(pred: pd.DataFrame | None, gold: pd.DataFrame, tol: dict | Non
         return False, f"row count differs (predicted {len(pred)}, gold {len(gold)})"
     if gold.shape[1] == 0:
         return True, "ok"
-    pcols = {c: _prep(pred[c]) for c in pred.columns}
-    mapping: list[str] = []
-    used: set[str] = set()
+    pcols = [_prep(pred.iloc[:, i]) for i in range(pred.shape[1])]
+    candidates: list[list[int]] = []
     for g in gold.columns:
         gv = _sorted_vals(_prep(gold[g]))
-        found = None
-        for p, pv in pcols.items():
-            if p in used:
-                continue
-            sv = _sorted_vals(pv)
-            if len(sv) == len(gv) and all(_eq(a, b, tol) for a, b in zip(sv, gv)):
-                found = p
-                break
-        if found is None:
+        fits = [i for i, pv in enumerate(pcols)
+                if all(_eq(a, b, tol) for a, b in zip(_sorted_vals(pv), gv))]
+        if not fits:
             return False, f"no predicted column matches gold column '{g}'"
-        used.add(found)
-        mapping.append(found)
+        candidates.append(fits)
     grows = sorted(zip(*[_prep(gold[g]) for g in gold.columns]), key=lambda r: tuple(_key(v) for v in r))
-    prows = sorted(zip(*[pcols[m] for m in mapping]), key=lambda r: tuple(_key(v) for v in r))
-    for gr, pr in zip(grows, prows):
-        if not all(_eq(a, b, tol) for a, b in zip(gr, pr)):
-            return False, "values match per column but rows are paired differently"
-    return True, "ok"
+    # several columns can hold the same values: try every assignment before calling it wrong
+    for mapping in itertools.product(*candidates):
+        if len(set(mapping)) != len(mapping):
+            continue
+        prows = sorted(zip(*[pcols[i] for i in mapping]), key=lambda r: tuple(_key(v) for v in r))
+        if all(_eq(a, b, tol) for gr, pr in zip(grows, prows) for a, b in zip(gr, pr)):
+            return True, "ok"
+    return False, "values match per column but rows are paired differently"
 
 
 def gold_scalar_value(gold_df: pd.DataFrame, spec: dict) -> float | None:
@@ -100,8 +95,8 @@ def gold_scalar_value(gold_df: pd.DataFrame, spec: dict) -> float | None:
     return None
 
 
-def analysis_value_matches(analysis_text: str, expected: float | None, rel: float = 0.01, abs_: float = 0.02) -> bool:
-    if expected is None or not analysis_text:
+def analysis_value_matches(value: float | None, expected: float | None, rel: float = 0.01, abs_: float = 0.02) -> bool:
+    """Compare the number the analysis tool returned with the gold number."""
+    if expected is None or value is None:
         return False
-    nums = [float(x) for x in re.findall(r"-?\d+\.?\d*", analysis_text)]
-    return any(math.isclose(n, expected, rel_tol=rel, abs_tol=abs_) for n in nums)
+    return math.isclose(value, expected, rel_tol=rel, abs_tol=abs_)

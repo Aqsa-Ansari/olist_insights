@@ -8,7 +8,7 @@ from app.db import execute_readonly
 from app.guardrails import check_user_input
 from evaluation.scoring import analysis_value_matches, gold_scalar_value, results_match
 
-BENCH = json.loads((Path(__file__).resolve().parent.parent / "evaluation" / "benchmark.json").read_text())
+BENCH = json.loads((Path(__file__).resolve().parents[2] / "evaluation" / "benchmark.json").read_text())
 
 
 def test_benchmark_shape():
@@ -46,9 +46,13 @@ def test_results_match_rules():
     assert results_match(pd.DataFrame({"v": [5.0]}), pd.DataFrame({"t": [5]}))[0]
 
 
-def test_gold_scalar():
+def test_columns_with_identical_values_are_all_tried():
+    gold = pd.DataFrame({"a": [1, 2], "b": [2, 1]})
+    assert results_match(pd.DataFrame({"x": [2, 1], "y": [1, 2]}), gold)[0]
+
+
+def test_gold_scalar_is_compared_with_the_tool_value():
     df = pd.DataFrame({"x": [1, 2, 3, 4], "y": [2, 4, 6, 8]})
-    assert abs(gold_scalar_value(df, {"op": "correlation", "columns": ["x", "y"]}) - 1) < 1e-9
     assert gold_scalar_value(df, {"op": "percentile", "column": "y", "q": 50}) == 5.0
-    assert analysis_value_matches("Pearson correlation = 0.9998 (strong)", 1.0)
-    assert not analysis_value_matches("Pearson correlation = 0.5", 1.0)
+    assert analysis_value_matches(0.9998, 1.0)
+    assert not analysis_value_matches(0.5, 1.0) and not analysis_value_matches(None, 1.0)

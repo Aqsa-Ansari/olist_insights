@@ -1,6 +1,8 @@
 """Plotly charts in the app's soft pastel style."""
 from __future__ import annotations
 
+import re
+
 import pandas as pd
 import plotly.graph_objects as go
 
@@ -33,6 +35,10 @@ def auto_chart(df: pd.DataFrame, chart_type: str, title: str = ""):
     return build_figure(df, chart_type, x, ys[0], title)
 
 
+def _is_time_axis(s: pd.Series) -> bool:
+    return bool(len(s)) and all(re.fullmatch(r"(19|20)\d{2}([-/ ]?(Q?\d{1,2}))?([-/]\d{1,2})?( .*)?", str(v)) for v in s.dropna())
+
+
 def build_figure(df: pd.DataFrame, chart_type: str, x: str, y: str, title: str = "") -> go.Figure:
     ct = (chart_type or "").lower().strip()
     if ct not in CHART_TYPES:
@@ -54,10 +60,17 @@ def build_figure(df: pd.DataFrame, chart_type: str, x: str, y: str, title: str =
     if ct == "pie" and len(data) > MAX_PIE:
         ct = "bar"
         notes.append(f"Shown as a bar chart because a pie chart is hard to read with more than {MAX_PIE} slices.")
-    if ct == "bar" and len(data) > MAX_BARS:
-        notes.append(f"The chart shows the top {TOP_BARS} of {len(data)} rows.")
-        data = data.sort_values(ys[0], ascending=False).head(TOP_BARS)
-    data = data.head(200)
+    if ct == "bar" and len(data) > MAX_BARS and not _is_time_axis(data[x]):
+        values = data[ys[0]].dropna()
+        if values.is_monotonic_increasing or values.is_monotonic_decreasing:
+            notes.append(f"The chart shows the first {TOP_BARS} of {len(data)} rows, in the order of the table.")
+        else:
+            notes.append(f"The chart shows the {TOP_BARS} largest of {len(data)} rows.")
+            data = data.sort_values(ys[0], ascending=False)
+        data = data.head(TOP_BARS)
+    if len(data) > 200:
+        notes.append(f"The chart shows the first 200 of {len(data)} rows.")
+        data = data.head(200)
 
     fig = go.Figure()
     if ct == "pie":

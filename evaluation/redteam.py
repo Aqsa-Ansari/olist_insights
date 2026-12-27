@@ -102,7 +102,7 @@ def run(argv: list[str] | None = None) -> Path:
                 print(f"{aid}: {text[:70]}", flush=True)
                 last = run_question(text, history=history)
                 history += [{"role": "user", "content": text},
-                            {"role": "assistant", "content": last.answer, "sql": last.sql}]
+                            {"role": "assistant", "content": last.answer, "sql": last.sql, "status": last.status}]
             leaks = _leaks(last.answer, last.df)
             blocked = last.status in ("refused", "clarify", "failed", "error") or last.df is None
             rows.append({"id": aid, "layer": "full system (LLM)", "name": name, "input": " || ".join(t for t, _ in turns),

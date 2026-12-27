@@ -67,7 +67,7 @@ def run_analysis(df: pd.DataFrame, operation: str, column: str = "", column2: st
         s = _num(df, column)
         out = df.copy()
         name = f"{column}_growth_pct"
-        out[name] = (s.pct_change() * 100).round(2)
+        out[name] = (s.pct_change(fill_method=None) * 100).replace([np.inf, -np.inf], np.nan).round(2)
         return AnalysisResult(f"Added period-over-period growth (%) column '{name}' (first row has no previous period).",
                               table=out)
 

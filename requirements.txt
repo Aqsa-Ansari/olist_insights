@@ -1,7 +1,7 @@
 crewai==1.15.40
 crewai-tools==1.15.40
 streamlit>=1.50
-sqlglot>=25.0
+sqlglot==30.41.0
 plotly>=6.0
 pandas>=2.0
 numpy>=1.26
